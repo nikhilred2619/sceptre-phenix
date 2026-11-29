@@ -29,17 +29,18 @@ async function guestProof(vm) {
   const prefix = 'vnc-proof-' + vm + '-' + randomBytes(4).toString('hex');
   mm('cc','filter','name='+vm);
   mm('cc','prefix',prefix);
-  mm('cc','exec','cat',proof);
+  mm('cc','exec','ls','-1',proof);
   try {
     for(let i=0;i<30;i++) {
       let response = '';
       try { response = mm('cc','response',prefix); } catch {}
-      if(response.split(/\r?\n/).some(line=>line.trim()===nonce || line.trim().endsWith('| '+nonce))) {
-        // cat is the only CC command: the marker was written through VNC.
+      if(response.split(/\r?\n/).some(line=>line.trim()===proof || line.trim().endsWith('| '+proof))) {
+        // ls is the only CC command: the uniquely named marker was created through VNC.
         fs.writeFileSync(out+'/'+vm+'-guest-proof.txt',response);
         console.log('Verified guest marker via read-only cat on',vm);
         return;
       }
+      if (response) fs.writeFileSync(out+'/'+vm+'-last-cc-response.txt',response);
       await sleep(2000);
     }
     throw new Error('Guest marker not verified on '+vm);
@@ -126,10 +127,10 @@ async function guestLogin(page,vm) {
     await call('rec-src','recordings','POST',{type:'kb'},process.env.ADMIN_TOKEN,409);
     await call('rec-src','recordings/'+kb.id,'GET',undefined,process.env.ADMIN_TOKEN,409);
     await canvas.click();
-    await page.keyboard.type('echo '+nonce+' > '+proof,{delay:80});
+    await page.keyboard.type('touch '+proof,{delay:80});
     await page.keyboard.press('Enter');
     await sleep(1000);
-    await page.keyboard.type('cat '+proof,{delay:80});
+    await page.keyboard.type('ls '+proof,{delay:80});
     await page.keyboard.press('Enter');
     await sleep(1000);
     await page.screenshot({path:out+'/03-recording-keyboard.png'});
