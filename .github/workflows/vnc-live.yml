@@ -86,6 +86,14 @@ jobs:
           echo "::add-mask::$VIEWER_TOKEN"
           export VNC_EVIDENCE="$RUNNER_TEMP/vnc-evidence"
           node vnc-live-smoke.cjs
+      - name: Guest boot diagnostics
+        if: always()
+        run: |
+          if docker inspect minimega >/dev/null 2>&1; then
+            docker exec phenix phenix mm namespace vnc-demo vm info || true
+            docker exec phenix phenix mm namespace vnc-demo cc clients || true
+            docker exec minimega ps -eo pid,comm,args | grep '[q]emu-system' || true
+          fi
       - name: Upload genuine experiment evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
