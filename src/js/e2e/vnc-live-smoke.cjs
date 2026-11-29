@@ -2,6 +2,8 @@ const { chromium } = require('@playwright/test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const zlib = require('node:zlib');
+const { execFileSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
 const base = 'http://127.0.0.1:3000';
 const api = base + '/api/v1/experiments/vnc-demo/vms';
 const out = process.env.VNC_EVIDENCE;
@@ -18,6 +20,54 @@ async function call(vm, path, method = 'GET', data, token = process.env.ADMIN_TO
   return buf;
 }
 const json = b => JSON.parse(b.toString());
+const nonce = 'phenix-vnc-' + randomBytes(8).toString('hex');
+const proof = '/tmp/' + nonce + '.txt';
+function mm(...args) {
+  return execFileSync('docker', ['exec','phenix','phenix','mm','namespace','vnc-demo',...args], {encoding:'utf8',timeout:20000});
+}
+async function guestProof(vm) {
+  const prefix = 'vnc-proof-' + vm + '-' + randomBytes(4).toString('hex');
+  mm('cc','filter','name='+vm);
+  mm('cc','prefix',prefix);
+  mm('cc','exec','cat',proof);
+  try {
+    for(let i=0;i<30;i++) {
+      let response = '';
+      try { response = mm('cc','response',prefix); } catch {}
+      if(response.split(/\r?\n/).some(line=>line.trim()===nonce || line.trim().endsWith('| '+nonce))) {
+        // cat is the only CC command: the marker was written through VNC.
+        fs.writeFileSync(out+'/'+vm+'-guest-proof.txt',response);
+        console.log('Verified guest marker via read-only cat on',vm);
+        return;
+      }
+      await sleep(2000);
+    }
+    throw new Error('Guest marker not verified on '+vm);
+  } finally {
+    mm('clear','cc','filter');
+    mm('clear','cc','prefix');
+  }
+}
+async function connected(page,vm) {
+  await page.goto(base+'/vnc?vm=vnc-demo/'+vm);
+  const c=page.getByRole('application',{name:'Console of VM '+vm+' in experiment vnc-demo'}).locator('canvas');
+  await c.waitFor({timeout:60000});
+  await page.getByRole('button',{name:/Connected/}).first().waitFor({timeout:60000});
+  return c;
+}
+async function guestLogin(page,vm) {
+  const c=await connected(page,vm);
+  await c.click();
+  await page.keyboard.press('Shift');
+  await sleep(10000);
+  await page.keyboard.type('root',{delay:180});
+  await page.keyboard.press('Enter');
+  await sleep(2500);
+  await page.keyboard.press('Enter');
+  await sleep(2500);
+  await page.screenshot({path:out+'/login-'+vm+'.png'});
+  return c;
+}
 (async () => {
   const browser = await chromium.launch({headless:true});
   try {
@@ -68,36 +118,73 @@ const json = b => JSON.parse(b.toString());
     }
     await page.screenshot({path:out+'/02-console.png'});
     assert.ok(ready, 'Guest console stayed black for 180 seconds; inspect VM boot diagnostics');
+    // Log into both isolated test guests before recording any input.
+    await guestLogin(page,'rec-dst');
+    await guestLogin(page,'rec-src');
+    await page.screenshot({path:out+'/02-guest-shell.png'});
     const kb=json(await call('rec-src','recordings','POST',{type:'kb'},process.env.ADMIN_TOKEN,201));
     await call('rec-src','recordings','POST',{type:'kb'},process.env.ADMIN_TOKEN,409);
     await call('rec-src','recordings/'+kb.id,'GET',undefined,process.env.ADMIN_TOKEN,409);
     await canvas.click();
-    await page.keyboard.type('phenix-vnc-test',{delay:150});
+    await page.keyboard.type('echo '+nonce+' > '+proof,{delay:80});
+    await page.keyboard.press('Enter');
+    await sleep(1000);
+    await page.keyboard.type('cat '+proof,{delay:80});
+    await page.keyboard.press('Enter');
+    await sleep(1000);
     await page.screenshot({path:out+'/03-recording-keyboard.png'});
     await call('rec-src','recordings?type=kb','DELETE');
     const events=await call('rec-src','recordings/'+kb.id);
     assert.match(events.toString(),/KeyEvent/);
     fs.writeFileSync(out+'/keyboard.kb',events);
+    await guestProof('rec-src');
+    await connected(page,'rec-dst');
     await call('rec-dst','playback','POST',{recording:kb.id,vm:'rec-src'},process.env.ADMIN_TOKEN,204);
-    await page.goto(base+'/vnc?vm=vnc-demo/rec-dst');
-    await page.getByRole('button',{name:/Connected/}).first().waitFor({timeout:60000});
-    await sleep(3000);
+    await sleep(15000);
     await page.screenshot({path:out+'/06-playback-target.png'});
+    await guestProof('rec-dst');
     await page.goto(base+'/vnc?vm=vnc-demo/rec-src');
     await page.getByRole('button',{name:/Connected/}).first().waitFor({timeout:60000});
     const fb=json(await call('rec-src','recordings','POST',{type:'fb'},process.env.ADMIN_TOKEN,201));
     await canvas.click();
-    await page.keyboard.type('-screen',{delay:150});
+    await page.keyboard.type('echo screen-playback-'+nonce,{delay:100});
+    await page.keyboard.press('Enter');
     await sleep(10000);
     await call('rec-src','recordings?type=fb','DELETE');
     const frame=await call('rec-src','recordings/'+fb.id);
     assert.ok(zlib.gunzipSync(frame).length>0);
     fs.writeFileSync(out+'/screen.fb',frame);
+    await page.reload();
+    await page.getByRole('button',{name:/Connected/}).first().waitFor({timeout:60000});
+    await page.getByRole('button',{name:'Recordings',exact:true}).click();
+    await page.getByRole('button',{name:/View the recording of/}).first().click();
+    const player=page.locator('.vnc-recording-player');
+    await player.waitFor({timeout:30000});
+    const screen=player.locator('canvas');
+    let rendered=false;
+    for(let i=0;i<60;i++) {
+      const error=player.locator('.vnc-recording-player-error');
+      if(await error.isVisible()) throw new Error('Framebuffer player: '+await error.innerText());
+      rendered=await screen.evaluate(c=>{
+        if(!c.width||!c.height) return false;
+        const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        for(let i=0;i<p.length;i+=16) if(p[i]+p[i+1]+p[i+2]>90) return true;
+        return false;
+      });
+      if(rendered) break;
+      await sleep(500);
+    }
+    assert.ok(rendered,'Framebuffer viewer never rendered visible pixels');
+    await page.screenshot({path:out+'/08-framebuffer-viewer.png'});
+    await player.locator('.vnc-recording-player-clock').filter({hasText:'(end)'}).waitFor({timeout:60000});
+    await page.screenshot({path:out+'/08-framebuffer-viewer-end.png'});
+    await player.getByRole('button',{name:'Restart',exact:true}).click();
+    await player.getByRole('button',{name:'Close',exact:true}).click();
     await call('rec-src','recordings','GET',undefined,process.env.VIEWER_TOKEN);
     await call('rec-src','recordings/'+kb.id,'GET',undefined,process.env.VIEWER_TOKEN);
     await call('rec-src','recordings','POST',{type:'kb'},process.env.VIEWER_TOKEN,403);
     await call('rec-src','recordings','DELETE',undefined,process.env.VIEWER_TOKEN,403);
     await call('rec-dst','playback','POST',{recording:kb.id,vm:'rec-src'},process.env.VIEWER_TOKEN,403);
-    console.log('Live API smoke checks passed; guest command execution and browser framebuffer playback not yet proven.');
+    console.log('Live checks passed: guest proof marker verified independently on both VMs and framebuffer rendered in browser.');
   } finally { await browser.close(); }
 })().catch(e=>{ console.error(e.message); process.exitCode=1; });
