@@ -1,0 +1,13 @@
+name: KVM Availability
+on:
+  push:
+    branches: [test-vnc-kvm]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check virtualization
+        run: |
+          uname -m
+          ls -l /dev/kvm
+          sudo test -c /dev/kvm
