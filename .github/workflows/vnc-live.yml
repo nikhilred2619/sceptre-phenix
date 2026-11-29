@@ -34,7 +34,17 @@ jobs:
       - name: Download Ubuntu VM image
         run: |
           cd /phenix/images
-          sudo oras pull ghcr.io/sandialabs/sceptre-phenix-images/ubuntu.qc2:latest
+          for attempt in 1 2 3; do
+            sudo rm -f ubuntu.qc2
+            if sudo env GODEBUG=http2client=0 oras pull ghcr.io/sandialabs/sceptre-phenix-images/ubuntu.qc2:latest && sudo test -s ubuntu.qc2; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::Ubuntu image download failed after three attempts"
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
           sudo test -s ubuntu.qc2
           sudo ls -lh ubuntu.qc2
       - name: Build and start Phenix with authentication
