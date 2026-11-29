@@ -1,0 +1,37 @@
+name: Publish VNC validation screenshots
+on:
+  push:
+    branches: [test-vnc-kvm]
+    paths:
+      - '.github/workflows/publish-vnc-screenshots.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/test-vnc-kvm'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Download successful experiment artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 46264783510 --repo nikhilred2619/sceptre-phenix --name live-vnc-evidence --dir "$RUNNER_TEMP/vnc-evidence"
+      - name: Publish original screenshots only
+        run: |
+          dest=vnc-recording-experiment/screenshots
+          mkdir -p "$dest"
+          for name in 01-experiment-running 02-console 02-guest-shell 03-recording-keyboard 06-playback-target 08-framebuffer-viewer 08-framebuffer-viewer-end login-rec-dst login-rec-src; do
+            src="$RUNNER_TEMP/vnc-evidence/$name.png"
+            test -s "$src"
+            file --mime-type "$src" | grep -q 'image/png'
+            cp "$src" "$dest/$name.png"
+          done
+          git add "$dest"
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "docs: publish original screenshots from successful VNC experiment"
+          git push origin HEAD:test-vnc-kvm
