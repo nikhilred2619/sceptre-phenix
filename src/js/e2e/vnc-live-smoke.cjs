@@ -45,8 +45,29 @@ const json = b => JSON.parse(b.toString());
     const canvas=page.getByRole('application',{name:'Console of VM rec-src in experiment vnc-demo'}).locator('canvas');
     await canvas.waitFor({timeout:60000});
     await page.getByRole('button',{name:/Connected/}).first().waitFor({timeout:60000});
-    await sleep(20000);
+    // A connected VNC transport is not proof that the guest display is ready.
+    // Wake the console and wait for a visible boot/login screen, not a black frame.
+    await canvas.click();
+    await page.keyboard.press('Shift');
+    let ready = false;
+    for (let i = 0; i < 36; i++) {
+      ready = await canvas.evaluate(c => {
+        const ctx = c.getContext('2d');
+        if (!ctx || !c.width || !c.height) return false;
+        const pixels = ctx.getImageData(0,0,c.width,c.height).data;
+        let lit = 0;
+        for (let p=0;p<pixels.length;p+=16) {
+          if (pixels[p]+pixels[p+1]+pixels[p+2] > 90) lit++;
+          if(lit>30) return true;
+        }
+        return false;
+      });
+      if (ready) break;
+      if (i % 6 === 0) await page.keyboard.press('Shift');
+      await sleep(5000);
+    }
     await page.screenshot({path:out+'/02-console.png'});
+    assert.ok(ready, 'Guest console stayed black for 180 seconds; inspect VM boot diagnostics');
     const kb=json(await call('rec-src','recordings','POST',{type:'kb'},process.env.ADMIN_TOKEN,201));
     await call('rec-src','recordings','POST',{type:'kb'},process.env.ADMIN_TOKEN,409);
     await call('rec-src','recordings/'+kb.id,'GET',undefined,process.env.ADMIN_TOKEN,409);
