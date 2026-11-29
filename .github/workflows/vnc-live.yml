@@ -80,7 +80,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Validate live recording and capture screenshots
+      - name: Verify guest playback and browser framebuffer player
         working-directory: src/js/e2e
         run: |
           admin_pass="Test-$(openssl rand -hex 16)!"
