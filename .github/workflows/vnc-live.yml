@@ -1,0 +1,71 @@
+name: VNC live experiment
+on:
+  push:
+    branches: [test-vnc-kvm]
+    paths:
+      - '.github/workflows/vnc-live.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Linux host
+        run: |
+          sudo test -c /dev/kvm
+          free -h
+          df -h /
+          docker compose version
+          sudo install -d /phenix/images /phenix/topologies/vnc-recording /etc/phenix /var/log/phenix /var/run/netns
+          for p in /phenix /var/run/netns; do
+            sudo mountpoint -q "$p" || sudo mount --bind "$p" "$p"
+            sudo mount --make-shared "$p"
+          done
+          sudo cp vnc-recording-experiment/*.yaml /phenix/topologies/vnc-recording/
+          curl --fail --location --retry 3 -o /tmp/oras.tar.gz https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          echo 'd8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1  /tmp/oras.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/oras.tar.gz -C /tmp oras
+          sudo install /tmp/oras /usr/local/bin/oras
+      - name: Download Ubuntu VM image
+        run: |
+          cd /phenix/images
+          sudo oras pull ghcr.io/sandialabs/sceptre-phenix-images/ubuntu.qc2:latest
+          sudo test -s ubuntu.qc2
+          sudo ls -lh ubuntu.qc2
+      - name: Build and start Phenix with authentication
+        run: |
+          key=$(openssl rand -hex 32)
+          echo "::add-mask::$key"
+          cat > docker/docker-compose.auth.yml <<EOF
+          services:
+            phenix:
+              image: phenix:vnc-recording
+              build:
+                args:
+                  PHENIX_WEB_AUTH: enabled
+              environment:
+                PHENIX_UI_JWT_SIGNING_KEY: "$key"
+          EOF
+          docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml up -d --build --wait --wait-timeout 240 phenix
+          docker exec phenix phenix mm version
+          docker exec phenix phenix doctor
+      - name: Create and start two-VM experiment
+        run: |
+          for f in topology scenario viewer-role; do
+            docker exec phenix phenix config create "/phenix/topologies/vnc-recording/vnc-recording-$f.yaml"
+          done
+          docker exec phenix phenix experiment create vnc-demo -t vnc-recording-demo -s vnc-recording-demo
+          docker exec phenix phenix experiment start vnc-demo
+          docker exec phenix phenix mm vm info
+      - name: Stop test environment
+        if: always()
+        run: |
+          if [ -f docker/docker-compose.auth.yml ]; then
+            docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml ps
+            docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml down --timeout 30
+          fi
