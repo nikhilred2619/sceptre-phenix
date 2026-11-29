@@ -1,0 +1,26 @@
+# A role that may open the consoles of the demo experiment and list, view and
+# download its VNC recordings, but not start or stop a recording or a playback.
+# Used to show the permission checks of the recording routes.
+apiVersion: phenix.sandia.gov/v1
+kind: Role
+metadata:
+  name: vnc-recording-viewer
+spec:
+  roleName: VNC Recording Viewer
+  policies:
+  - resources:
+    - experiments
+    resourceNames:
+    - vnc-demo
+    verbs:
+    - list
+    - get
+  - resources:
+    - vms
+    - vms/vnc
+    - vms/vnc-recordings
+    resourceNames:
+    - vnc-demo/*
+    verbs:
+    - list
+    - get

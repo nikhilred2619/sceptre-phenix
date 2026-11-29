@@ -1,0 +1,51 @@
+# Topology for the phenix VNC recording and playback demo (sandialabs/sceptre-phenix#575).
+# Two Ubuntu VMs on one VLAN, based on sceptre-phenix-topologies/helloworld:
+#   rec-src  the VM whose keyboard and screen are recorded
+#   rec-dst  a second VM that a keyboard recording of rec-src is played back to
+# Both VMs show a banner that says the console may be recorded.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata:
+  name: vnc-recording-demo
+spec:
+  nodes:
+  - type: VirtualMachine
+    general:
+      hostname: rec-src
+      description: VM whose VNC session is recorded
+    hardware:
+      os_type: linux
+      vcpus: 2
+      memory: 2048
+      drives:
+      - image: ubuntu.qc2
+    network:
+      interfaces:
+      - name: if0
+        type: ethernet
+        proto: static
+        address: 192.168.50.10
+        mask: 24
+        vlan: REC
+    annotations:
+      vncBanner: "VNC RECORDING DEMO - this console may be recorded"
+  - type: VirtualMachine
+    general:
+      hostname: rec-dst
+      description: VM that a keyboard recording is played back to
+    hardware:
+      os_type: linux
+      vcpus: 2
+      memory: 2048
+      drives:
+      - image: ubuntu.qc2
+    network:
+      interfaces:
+      - name: if0
+        type: ethernet
+        proto: static
+        address: 192.168.50.11
+        mask: 24
+        vlan: REC
+    annotations:
+      vncBanner: "VNC RECORDING DEMO - playback target"
