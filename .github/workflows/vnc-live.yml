@@ -119,3 +119,5 @@ jobs:
             docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml ps
             docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml down --timeout 30
           fi
+
+# Validate review revision 730884c26a5379594287d7cbd571929da84dc68d.
