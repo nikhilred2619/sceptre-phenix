@@ -138,3 +138,5 @@ jobs:
         # generates twice from scratch; fails on missing, non-deterministic or
         # unignored outputs, changed tracked files, and a stale CLI reference
         run: make check-generated
+
+# PR 611 review validation run.
