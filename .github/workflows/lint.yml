@@ -5,7 +5,7 @@ on:
   # open pull request starts one run, not two. workflow_dispatch runs a
   # branch that has no pull request.
   push:
-    branches: [main]
+    branches: [main, test-vnc-kvm]
   pull_request:
     # closed: only to cancel this PR's runs (see concurrency); jobs skip it
     types: [opened, synchronize, reopened, closed]
@@ -83,3 +83,5 @@ jobs:
             ~/.cache/prek
             ~/.cache/golangci-lint
           key: ${{ steps.lint-cache.outputs.cache-primary-key }}
+
+# Validate review revision 730884c26a5379594287d7cbd571929da84dc68d.
