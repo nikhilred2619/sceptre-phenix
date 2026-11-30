@@ -1,0 +1,17 @@
+# Scenario for vnc-recording-topology.yaml. It only gives the default startup app the
+# hostnames of the two VMs; the recordings themselves are made from the VNC console
+# or the REST API while the experiment runs (see README.md).
+apiVersion: phenix.sandia.gov/v2
+kind: Scenario
+metadata:
+  name: vnc-recording-demo
+  annotations:
+    topology: vnc-recording-demo
+spec:
+  apps:
+  - name: startup
+    hosts:
+    - hostname: rec-src
+      metadata: {}
+    - hostname: rec-dst
+      metadata: {}

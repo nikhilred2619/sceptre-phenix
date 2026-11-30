@@ -5,7 +5,7 @@ on:
   # open pull request starts one run, not two. workflow_dispatch runs a
   # branch that has no pull request.
   push:
-    branches: [main]
+    branches: [main, test-vnc-review-611]
   pull_request:
     # closed: only to cancel this PR's runs (see concurrency); jobs skip it
     types: [opened, synchronize, reopened, closed]

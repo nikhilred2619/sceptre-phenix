@@ -1,4 +1,5 @@
 name: E2E
+# Re-run for review validation branch.
 
 # Runs only for a change that can affect the browser tests (see
 # src/js/e2e/README.md).

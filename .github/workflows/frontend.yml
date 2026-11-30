@@ -6,7 +6,7 @@ on:
   # open pull request starts one run, not two. workflow_dispatch runs a
   # branch that has no pull request.
   push:
-    branches: [main]
+    branches: [main, test-vnc-review-611]
     paths: &paths
       - 'src/js/**'
       # Files the unit tests read
