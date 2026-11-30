@@ -119,3 +119,5 @@ jobs:
             docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml ps
             docker compose -f docker/docker-compose.yml -f docker/docker-compose.auth.yml down --timeout 30
           fi
+
+# PR 611 review validation run.
