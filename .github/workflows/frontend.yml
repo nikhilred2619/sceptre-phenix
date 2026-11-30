@@ -6,7 +6,7 @@ on:
   # open pull request starts one run, not two. workflow_dispatch runs a
   # branch that has no pull request.
   push:
-    branches: [main]
+    branches: [main, test-vnc-kvm]
     paths: &paths
       - 'src/js/**'
       # Files the unit tests read
@@ -87,3 +87,5 @@ jobs:
           name: coverage-js
           path: src/js/coverage/
           retention-days: 14
+
+# Validate review revision 730884c26a5379594287d7cbd571929da84dc68d.
