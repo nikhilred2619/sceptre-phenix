@@ -5,7 +5,7 @@ on:
   # open pull request starts one run, not two. workflow_dispatch runs a
   # branch that has no pull request.
   push:
-    branches: [main]
+    branches: [main, test-vnc-kvm]
     paths: &paths
       - 'src/go/**'
       - 'schemas/**'
@@ -138,3 +138,5 @@ jobs:
         # generates twice from scratch; fails on missing, non-deterministic or
         # unignored outputs, changed tracked files, and a stale CLI reference
         run: make check-generated
+
+# Validate review revision 730884c26a5379594287d7cbd571929da84dc68d.
